@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/card.svg",
+      "destination": "/api/card"
+    }
+  ]
+}
