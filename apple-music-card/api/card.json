@@ -1,39 +1,80 @@
-const LASTFM_PLACEHOLDER = '2a96cbd8b46e442fc41c2b86b821562f';
+const LB_BASE = 'https://api.listenbrainz.org/1';
+const USER_AGENT = 'AppleMusicAniListCard/1.0 (https://vercel.com)';
 
 const THEMES = {
+  glass: {
+    isGlass: true,
+    tintStart: 'rgba(20, 26, 40, 0.44)',
+    tintEnd: 'rgba(10, 14, 24, 0.62)',
+    artBlurOpacity: '0.52',
+    rimTop: 'rgba(255, 255, 255, 0.58)',
+    rimMid: 'rgba(255, 255, 255, 0.14)',
+    rimBottom: 'rgba(255, 255, 255, 0.30)',
+    sheenTop: 'rgba(255, 255, 255, 0.22)',
+    sheenMid: 'rgba(255, 255, 255, 0.04)',
+    surface: 'rgba(255, 255, 255, 0.07)',
+    surfaceBorder: 'rgba(255, 255, 255, 0.12)',
+    pillBg: 'rgba(255, 255, 255, 0.12)',
+    pillBorder: 'rgba(255, 255, 255, 0.24)',
+    title: '#FFFFFF',
+    subtitle: 'rgba(255, 255, 255, 0.80)',
+    muted: 'rgba(255, 255, 255, 0.56)',
+    accent: '#FF375F',
+    artBg: 'rgba(255, 255, 255, 0.08)',
+    textShadow: 'url(#text-shadow)',
+  },
+  'glass-light': {
+    isGlass: true,
+    tintStart: 'rgba(255, 255, 255, 0.62)',
+    tintEnd: 'rgba(240, 244, 252, 0.48)',
+    artBlurOpacity: '0.32',
+    rimTop: 'rgba(255, 255, 255, 0.94)',
+    rimMid: 'rgba(255, 255, 255, 0.35)',
+    rimBottom: 'rgba(255, 255, 255, 0.72)',
+    sheenTop: 'rgba(255, 255, 255, 0.52)',
+    sheenMid: 'rgba(255, 255, 255, 0.12)',
+    surface: 'rgba(255, 255, 255, 0.40)',
+    surfaceBorder: 'rgba(255, 255, 255, 0.68)',
+    pillBg: 'rgba(255, 255, 255, 0.48)',
+    pillBorder: 'rgba(255, 255, 255, 0.78)',
+    title: '#111318',
+    subtitle: 'rgba(17, 19, 24, 0.76)',
+    muted: 'rgba(17, 19, 24, 0.54)',
+    accent: '#FA243C',
+    artBg: 'rgba(0, 0, 0, 0.06)',
+    textShadow: '',
+  },
   anilist: {
+    isGlass: false,
     bgStart: '#151F2E',
     bgEnd: '#0B1622',
     border: '#25354B',
+    surface: 'rgba(255, 255, 255, 0.04)',
+    surfaceBorder: 'rgba(255, 255, 255, 0.07)',
+    pillBg: 'rgba(250, 36, 60, 0.12)',
+    pillBorder: 'rgba(250, 36, 60, 0.28)',
     title: '#EDF1F5',
     subtitle: '#9FADBD',
     muted: '#6E8299',
     accent: '#FA243C',
-    badgeBg: 'rgba(250, 36, 60, 0.14)',
     artBg: '#1F2D40',
+    textShadow: '',
   },
-  dark: {
-    bgStart: '#1C1C1E',
-    bgEnd: '#121214',
-    border: '#2C2C2E',
-    title: '#FFFFFF',
-    subtitle: '#AEAEB2',
-    muted: '#6E6E73',
-    accent: '#FA243C',
-    badgeBg: 'rgba(250, 36, 60, 0.16)',
-    artBg: '#2C2C2E',
-  },
-  light: {
-    bgStart: '#FFFFFF',
-    bgEnd: '#F5F5F7',
-    border: '#E5E5EA',
-    title: '#1D1D1F',
-    subtitle: '#6E6E73',
-    muted: '#8E8E93',
-    accent: '#FA243C',
-    badgeBg: 'rgba(250, 36, 60, 0.10)',
-    artBg: '#E5E5EA',
-  },
+};
+
+const RANGE_MAP = {
+  week: { api: 'week', label: 'Last 7 Days' },
+  '7day': { api: 'week', label: 'Last 7 Days' },
+  month: { api: 'month', label: 'Last 30 Days' },
+  '1month': { api: 'month', label: 'Last 30 Days' },
+  quarter: { api: 'quarter', label: 'Last 3 Months' },
+  '3month': { api: 'quarter', label: 'Last 3 Months' },
+  half_yearly: { api: 'half_yearly', label: 'Last 6 Months' },
+  '6month': { api: 'half_yearly', label: 'Last 6 Months' },
+  year: { api: 'year', label: 'Last 12 Months' },
+  '12month': { api: 'year', label: 'Last 12 Months' },
+  all_time: { api: 'all_time', label: 'All Time' },
+  overall: { api: 'all_time', label: 'All Time' },
 };
 
 function escapeXml(str = '') {
@@ -45,23 +86,35 @@ function escapeXml(str = '') {
     .replace(/'/g, '&apos;');
 }
 
-function truncate(str = '', maxLen = 30) {
+function truncate(str = '', maxLen = 28) {
   return str.length > maxLen ? `${str.slice(0, maxLen - 1).trim()}…` : str;
 }
 
 function formatTimeAgo(uts) {
-  if (!uts) return 'Recently Played';
+  if (!uts) return 'Recent';
   const diffSec = Math.max(0, Math.floor(Date.now() / 1000) - Number(uts));
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return `${Math.floor(diffSec / 86400)}d ago`;
+  if (diffSec < 60) return 'Now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h`;
+  return `${Math.floor(diffSec / 86400)}d`;
+}
+
+async function lbFetch(path) {
+  const res = await fetch(`${LB_BASE}${path}`, {
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(5000),
+  });
+  // ListenBrainz returns 204 No Content when a user's stats haven't been calculated yet
+  if (res.status === 204) return null;
+  if (res.status === 404) throw new Error('ListenBrainz user not found');
+  if (!res.ok) throw new Error(`ListenBrainz HTTP ${res.status}`);
+  return res.json();
 }
 
 async function fetchImageAsDataUri(url) {
   if (!url) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) return null;
     const contentType = res.headers.get('content-type') || 'image/jpeg';
     const buffer = Buffer.from(await res.arrayBuffer());
@@ -71,122 +124,272 @@ async function fetchImageAsDataUri(url) {
   }
 }
 
-async function fetchItunesArtwork(artist, title) {
-  try {
-    const term = encodeURIComponent(`${artist} ${title}`);
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${term}&entity=song&limit=1`,
-      { signal: AbortSignal.timeout(3000) }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const rawUrl = data.results?.[0]?.artworkUrl100;
-    return rawUrl ? rawUrl.replace('100x100bb', '300x300bb') : null;
-  } catch {
-    return null;
-  }
+async function fetchItunesArtwork(query, cache) {
+  const key = query.trim().toLowerCase();
+  if (!key) return null;
+  if (cache.has(key)) return cache.get(key);
+
+  const promise = (async () => {
+    try {
+      const term = encodeURIComponent(query);
+      const res = await fetch(
+        `https://itunes.apple.com/search?term=${term}&entity=song&limit=1`,
+        { signal: AbortSignal.timeout(2800) }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const rawUrl = data.results?.[0]?.artworkUrl100;
+      const sizedUrl = rawUrl ? rawUrl.replace('100x100bb', '200x200bb') : null;
+      return fetchImageAsDataUri(sizedUrl);
+    } catch {
+      return null;
+    }
+  })();
+
+  cache.set(key, promise);
+  return promise;
 }
 
-async function resolveArtworkDataUri(track, artist, title) {
-  const images = Array.isArray(track.image) ? track.image : [];
-  const lastFmUrl =
-    images.find((i) => i.size === 'extralarge')?.['#text'] ||
-    images.find((i) => i.size === 'large')?.['#text'] ||
-    '';
+// Fallback stats calculator if ListenBrainz hasn't computed periodic stats yet
+function computeFallbackStats(listens) {
+  const trackCounts = new Map();
+  const artistCounts = new Map();
 
-  const isMissingOrPlaceholder =
-    !lastFmUrl || lastFmUrl.includes(LASTFM_PLACEHOLDER);
+  for (const item of listens) {
+    const meta = item.track_metadata || {};
+    const title = meta.track_name || 'Unknown Track';
+    const artist = meta.artist_name || 'Unknown Artist';
 
-  const imageUrl = isMissingOrPlaceholder
-    ? await fetchItunesArtwork(artist, title)
-    : lastFmUrl;
+    const tKey = `${artist.toLowerCase()}::${title.toLowerCase()}`;
+    const existingTrack = trackCounts.get(tKey);
+    if (existingTrack) {
+      existingTrack.playcount += 1;
+    } else {
+      trackCounts.set(tKey, { title, artist, playcount: 1 });
+    }
 
-  return fetchImageAsDataUri(imageUrl);
+    const aKey = artist.toLowerCase();
+    const existingArtist = artistCounts.get(aKey);
+    if (existingArtist) {
+      existingArtist.playcount += 1;
+    } else {
+      artistCounts.set(aKey, { name: artist, playcount: 1 });
+    }
+  }
+
+  const topTracks = [...trackCounts.values()]
+    .sort((a, b) => b.playcount - a.playcount)
+    .slice(0, 4);
+
+  const topArtists = [...artistCounts.values()]
+    .sort((a, b) => b.playcount - a.playcount)
+    .slice(0, 5);
+
+  return { topTracks, topArtists };
+}
+
+function renderArtwork(dataUri, x, y, size, rx, clipId, t) {
+  if (dataUri) {
+    return `<image href="${dataUri}" xlink:href="${dataUri}" x="${x}" y="${y}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" />`;
+  }
+  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${t.artBg}" />`;
 }
 
 function renderCard({
-  title,
-  artist,
-  album,
-  isNowPlaying,
-  statusText,
-  artDataUri,
+  user,
+  periodLabel,
+  recentTracks,
+  topTracks,
+  topArtists,
+  backdropArt,
   themeName,
 }) {
-  const t = THEMES[themeName] || THEMES.anilist;
+  const t = THEMES[themeName] || THEMES.glass;
+  const shadowAttr = t.textShadow ? `filter="${t.textShadow}"` : '';
 
-  const safeTitle = escapeXml(truncate(title, 28));
-  const safeArtist = escapeXml(truncate(artist, 34));
-  const safeAlbum = escapeXml(truncate(album, 36));
-  const safeStatus = escapeXml(statusText.toUpperCase());
+  const width = 760;
+  const height = 430;
+  const cardX = 8;
+  const cardY = 8;
+  const cardW = width - 16;
+  const cardH = height - 16;
 
-  const eqAnimation = isNowPlaying
+  const clipDefs = [
+    ...recentTracks.map(
+      (_, i) =>
+        `<clipPath id="rec-${i}"><rect x="34" y="${96 + i * 62}" width="44" height="44" rx="10" /></clipPath>`
+    ),
+    ...topTracks.map(
+      (_, i) =>
+        `<clipPath id="top-t-${i}"><rect x="394" y="${96 + i * 48}" width="36" height="36" rx="8" /></clipPath>`
+    ),
+    ...topArtists.map(
+      (_, i) =>
+        `<clipPath id="top-a-${i}"><circle cx="${412 + i * 68}" cy="340" r="24" /></clipPath>`
+    ),
+  ].join('\n    ');
+
+  const recentRows = recentTracks.length
+    ? recentTracks
+        .map((tr, i) => {
+          const y = 96 + i * 62;
+          const isNow = tr.isNowPlaying;
+          const badge = isNow
+            ? `<circle cx="348" cy="${y + 22}" r="4" fill="${t.accent}" />`
+            : `<text x="352" y="${y + 26}" text-anchor="end" class="font meta" fill="${t.muted}">${escapeXml(tr.timeAgo)}</text>`;
+
+          return `
+      <g>
+        <rect x="26" y="${y - 6}" width="336" height="56" rx="14" fill="${t.surface}" stroke="${isNow ? t.accent : t.surfaceBorder}" stroke-width="${isNow ? 1.2 : 0.9}" />
+        ${renderArtwork(tr.art, 34, y, 44, 10, `rec-${i}`, t)}
+        <rect x="34.5" y="${y + 0.5}" width="43" height="43" rx="9.5" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" />
+        <text x="88" y="${y + 19}" class="font item-title" fill="${t.title}" ${shadowAttr}>${escapeXml(truncate(tr.title, 26))}</text>
+        <text x="88" y="${y + 36}" class="font item-sub" fill="${t.subtitle}">${escapeXml(truncate(tr.artist, 28))}</text>
+        ${badge}
+      </g>`;
+        })
+        .join('')
+    : `<text x="28" y="118" class="font item-sub" fill="${t.muted}">No listens found yet. Play a track to populate.</text>`;
+
+  const topTrackRows = topTracks.length
+    ? topTracks
+        .map((tr, i) => {
+          const y = 96 + i * 48;
+          const countLabel = `${tr.playcount} ${Number(tr.playcount) === 1 ? 'play' : 'plays'}`;
+          return `
+      <g>
+        <rect x="386" y="${y - 4}" width="340" height="44" rx="12" fill="${t.surface}" stroke="${t.surfaceBorder}" stroke-width="0.9" />
+        ${renderArtwork(tr.art, 394, y, 36, 8, `top-t-${i}`, t)}
+        <text x="440" y="${y + 15}" class="font item-title-sm" fill="${t.title}" ${shadowAttr}>${escapeXml(truncate(tr.title, 24))}</text>
+        <text x="440" y="${y + 30}" class="font item-sub-sm" fill="${t.subtitle}">${escapeXml(truncate(tr.artist, 26))}</text>
+        <text x="714" y="${y + 22}" text-anchor="end" class="font meta" fill="${t.muted}">${escapeXml(countLabel)}</text>
+      </g>`;
+        })
+        .join('')
+    : `<text x="388" y="118" class="font item-sub" fill="${t.muted}">No top tracks yet.</text>`;
+
+  const topArtistItems = topArtists.length
+    ? topArtists
+        .map((ar, i) => {
+          const cx = 412 + i * 68;
+          return `
+      <g>
+        ${renderArtwork(ar.art, cx - 24, 316, 48, 24, `top-a-${i}`, t)}
+        <circle cx="${cx}" cy="340" r="24" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" />
+        <text x="${cx}" y="381" text-anchor="middle" class="font artist-name" fill="${t.title}" ${shadowAttr}>${escapeXml(truncate(ar.name, 10))}</text>
+        <text x="${cx}" y="395" text-anchor="middle" class="font meta" fill="${t.muted}">${escapeXml(String(ar.playcount))}</text>
+      </g>`;
+        })
+        .join('')
+    : `<text x="388" y="330" class="font item-sub" fill="${t.muted}">No top artists yet.</text>`;
+
+  const glassBackdrop = t.isGlass
     ? `
-      <g transform="translate(150, 29)">
-        <rect class="eq bar1" x="0" y="2" width="2.5" height="10" rx="1.25" fill="${t.accent}" />
-        <rect class="eq bar2" x="4.5" y="0" width="2.5" height="12" rx="1.25" fill="${t.accent}" />
-        <rect class="eq bar3" x="9" y="4" width="2.5" height="8" rx="1.25" fill="${t.accent}" />
+      <g clip-path="url(#card-clip)">
+        ${
+          backdropArt
+            ? `<image href="${backdropArt}" xlink:href="${backdropArt}" x="-80" y="-180" width="920" height="790" preserveAspectRatio="xMidYMid slice" filter="url(#liquid-blur)" opacity="${t.artBlurOpacity}" />`
+            : `
+              <circle cx="180" cy="100" r="240" fill="#FA243C" opacity="0.26" filter="url(#orb-blur)" />
+              <circle cx="600" cy="340" r="260" fill="#4B7BFF" opacity="0.22" filter="url(#orb-blur)" />
+            `
+        }
+        <rect x="${cardX}" y="${cardY}" width="${cardW}" height="${cardH}" fill="url(#glass-tint)" />
+        <ellipse cx="${width / 2}" cy="0" rx="430" ry="120" fill="url(#glass-sheen)" />
       </g>
+      <rect x="${cardX + 0.75}" y="${cardY + 0.75}" width="${cardW - 1.5}" height="${cardH - 1.5}" rx="25.25" stroke="url(#glass-rim)" stroke-width="1.5" />
+      <rect x="${cardX + 2}" y="${cardY + 2}" width="${cardW - 4}" height="${cardH - 4}" rx="24" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
     `
-    : `<circle cx="154" cy="35" r="3.5" fill="${t.muted}" />`;
-
-  const artworkBlock = artDataUri
-    ? `<image href="${artDataUri}" xlink:href="${artDataUri}" x="18" y="18" width="104" height="104" preserveAspectRatio="xMidYMid slice" clip-path="url(#art-clip)" />`
-    : `
-      <rect x="18" y="18" width="104" height="104" rx="12" fill="${t.artBg}" />
-      <path d="M84 48v30.5a8.5 8.5 0 1 1-4-7.2V56l-20 4.5v23a8.5 8.5 0 1 1-4-7.2V52.5l28-6.5z" fill="${t.muted}" opacity="0.65" />
-    `;
+    : `<rect x="${cardX + 0.75}" y="${cardY + 0.75}" width="${cardW - 1.5}" height="${cardH - 1.5}" rx="25.25" fill="url(#solid-bg)" stroke="${t.border}" stroke-width="1.5" />`;
 
   return `
-<svg width="460" height="140" viewBox="0 0 460 140" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-label="${safeTitle} by ${safeArtist}">
+<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-label="Apple Music stats for ${escapeXml(user)}">
   <defs>
-    <linearGradient id="card-bg" x1="0" y1="0" x2="460" y2="140" gradientUnits="userSpaceOnUse">
+    <clipPath id="card-clip">
+      <rect x="${cardX}" y="${cardY}" width="${cardW}" height="${cardH}" rx="26" />
+    </clipPath>
+    ${clipDefs}
+
+    <filter id="liquid-blur" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="38" result="blurred" />
+      <feColorMatrix type="saturate" values="1.9" in="blurred" />
+    </filter>
+    <filter id="orb-blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="46" />
+    </filter>
+    <filter id="card-shadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000000" flood-opacity="0.24" />
+    </filter>
+    <filter id="text-shadow" x="-10%" y="-20%" width="120%" height="160%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.6" flood-color="#000000" flood-opacity="0.42" />
+    </filter>
+
+    ${
+      t.isGlass
+        ? `
+    <linearGradient id="glass-tint" x1="0" y1="8" x2="0" y2="${height - 8}" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="${t.tintStart}" />
+      <stop offset="100%" stop-color="${t.tintEnd}" />
+    </linearGradient>
+    <linearGradient id="glass-rim" x1="8" y1="8" x2="${width - 8}" y2="${height - 8}" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="${t.rimTop}" />
+      <stop offset="32%" stop-color="${t.rimMid}" />
+      <stop offset="68%" stop-color="rgba(255,255,255,0.04)" />
+      <stop offset="100%" stop-color="${t.rimBottom}" />
+    </linearGradient>
+    <linearGradient id="glass-sheen" x1="0" y1="0" x2="0" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="${t.sheenTop}" />
+      <stop offset="55%" stop-color="${t.sheenMid}" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </linearGradient>
+    `
+        : `
+    <linearGradient id="solid-bg" x1="8" y1="8" x2="${width - 8}" y2="${height - 8}" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${t.bgStart}" />
       <stop offset="100%" stop-color="${t.bgEnd}" />
     </linearGradient>
-    <clipPath id="art-clip">
-      <rect x="18" y="18" width="104" height="104" rx="12" />
-    </clipPath>
+    `
+    }
+
     <style>
-      .font {
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      }
-      .status { font-size: 10.5px; font-weight: 700; letter-spacing: 0.9px; }
-      .title  { font-size: 18px; font-weight: 700; }
-      .artist { font-size: 13.5px; font-weight: 500; }
-      .album  { font-size: 11.5px; font-weight: 400; }
-      .eq { transform-box: fill-box; transform-origin: bottom; }
-      .bar1 { animation: bounce 1.1s ease-in-out infinite; }
-      .bar2 { animation: bounce 0.85s ease-in-out infinite 0.2s; }
-      .bar3 { animation: bounce 1.25s ease-in-out infinite 0.4s; }
-      @keyframes bounce {
-        0%, 100% { transform: scaleY(0.3); }
-        50% { transform: scaleY(1); }
-      }
+      .font { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .header-title { font-size: 16px; font-weight: 700; }
+      .header-sub   { font-size: 11px; font-weight: 500; }
+      .section      { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+      .item-title   { font-size: 13px; font-weight: 600; }
+      .item-sub     { font-size: 11px; font-weight: 400; }
+      .item-title-sm{ font-size: 12px; font-weight: 600; }
+      .item-sub-sm  { font-size: 10.5px; font-weight: 400; }
+      .artist-name  { font-size: 10.5px; font-weight: 600; }
+      .meta         { font-size: 10px; font-weight: 500; }
     </style>
   </defs>
 
-  <!-- Card Shell -->
-  <rect x="0.75" y="0.75" width="458.5" height="138.5" rx="16" fill="url(#card-bg)" stroke="${t.border}" stroke-width="1.5" />
+  <g filter="url(#card-shadow)">
+    ${glassBackdrop}
+  </g>
 
-  <!-- Album Art -->
-  ${artworkBlock}
-  <rect x="18" y="18" width="104" height="104" rx="12" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+  <!-- Header -->
+  <rect x="26" y="24" width="32" height="32" rx="10" fill="${t.pillBg}" stroke="${t.pillBorder}" stroke-width="1" />
+  <g transform="translate(34.5, 31.5)">
+    <path d="M13.5 1.5v10.2a2.8 2.8 0 1 1-1.6-2.5V4l-6.4 1.5v7.7a2.8 2.8 0 1 1-1.6-2.5V4L13.5 1.5z" fill="${t.accent}" />
+  </g>
+  <text x="68" y="38" class="font header-title" fill="${t.title}" ${shadowAttr}>Apple Music Activity</text>
+  <text x="68" y="53" class="font header-sub" fill="${t.muted}">@${escapeXml(user)}</text>
 
-  <!-- Top-Right Music Badge -->
-  <rect x="414" y="18" width="28" height="28" rx="8" fill="${t.badgeBg}" />
-  <path d="M433.5 25.5v10.2a2.8 2.8 0 1 1-1.6-2.5v-5.2l-6.4 1.5v7.7a2.8 2.8 0 1 1-1.6-2.5V28l9.6-2.5z" fill="${t.accent}" />
+  <!-- Range Pill -->
+  <rect x="616" y="28" width="110" height="24" rx="12" fill="${t.pillBg}" stroke="${t.pillBorder}" stroke-width="1" />
+  <text x="671" y="43.5" text-anchor="middle" class="font meta" fill="${t.title}">${escapeXml(periodLabel)}</text>
 
-  <!-- Status Row -->
-  ${eqAnimation}
-  <text x="${isNowPlaying ? 168 : 164}" y="38.5" class="font status" fill="${isNowPlaying ? t.accent : t.muted}">
-    ${safeStatus}
-  </text>
+  <!-- Section Labels -->
+  <text x="28" y="79" class="font section" fill="${t.muted}">RECENTLY PLAYED</text>
+  <text x="388" y="79" class="font section" fill="${t.muted}">TOP TRACKS</text>
+  <text x="388" y="302" class="font section" fill="${t.muted}">TOP ARTISTS</text>
 
-  <!-- Track Metadata -->
-  <text x="148" y="70" class="font title" fill="${t.title}">${safeTitle}</text>
-  <text x="148" y="94" class="font artist" fill="${t.subtitle}">${safeArtist}</text>
-  <text x="148" y="114" class="font album" fill="${t.muted}">${safeAlbum}</text>
+  <!-- Content -->
+  ${recentRows}
+  ${topTrackRows}
+  ${topArtistItems}
 </svg>`.trim();
 }
 
@@ -202,19 +405,28 @@ function svgResponse(svg, cacheControl) {
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
-  const apiKey = process.env.LASTFM_API_KEY;
-  const user = searchParams.get('user') || process.env.LASTFM_USERNAME;
-  const theme = searchParams.get('theme') || 'anilist';
+  const user = searchParams.get('user') || process.env.LISTENBRAINZ_USERNAME;
+  const theme = searchParams.get('theme') || 'glass';
+  const rawRange = searchParams.get('range') || searchParams.get('period') || 'month';
+  const rangeConfig = RANGE_MAP[rawRange] || RANGE_MAP.month;
 
-  if (!apiKey || !user) {
+  if (!user) {
     return svgResponse(
       renderCard({
-        title: 'Configuration Missing',
-        artist: 'Set LASTFM_API_KEY & LASTFM_USERNAME',
-        album: 'Check your Vercel Environment Variables',
-        isNowPlaying: false,
-        statusText: 'Setup Required',
-        artDataUri: null,
+        user: 'unconfigured',
+        periodLabel: 'Setup',
+        recentTracks: [
+          {
+            title: 'Missing LISTENBRAINZ_USERNAME',
+            artist: 'Add it in Vercel Environment Variables',
+            isNowPlaying: false,
+            timeAgo: '—',
+            art: null,
+          },
+        ],
+        topTracks: [],
+        topArtists: [],
+        backdropArt: null,
         themeName: theme,
       }),
       'no-cache, max-age=0'
@@ -222,71 +434,128 @@ export async function GET(request) {
   }
 
   try {
-    const endpoint = new URL('https://ws.audioscrobbler.com/2.0/');
-    endpoint.searchParams.set('method', 'user.getrecenttracks');
-    endpoint.searchParams.set('user', user);
-    endpoint.searchParams.set('api_key', apiKey);
-    endpoint.searchParams.set('format', 'json');
-    endpoint.searchParams.set('limit', '1');
+    const encodedUser = encodeURIComponent(user);
 
-    const res = await fetch(endpoint, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw new Error(`Last.fm HTTP ${res.status}`);
+    const [playingNowRes, listensRes, recordingsRes, artistsRes] = await Promise.all([
+      lbFetch(`/user/${encodedUser}/playing-now`).catch(() => null),
+      lbFetch(`/user/${encodedUser}/listens?count=25`),
+      lbFetch(`/stats/user/${encodedUser}/recordings?range=${rangeConfig.api}&count=4`).catch(() => null),
+      lbFetch(`/stats/user/${encodedUser}/artists?range=${rangeConfig.api}&count=5`).catch(() => null),
+    ]);
 
-    const data = await res.json();
-    if (data.error) throw new Error(data.message || 'Last.fm API error');
+    const rawListens = listensRes?.payload?.listens || [];
+    const nowPlayingItem = playingNowRes?.payload?.listens?.[0];
 
-    const rawTracks = data.recenttracks?.track;
-    const track = Array.isArray(rawTracks) ? rawTracks[0] : rawTracks;
-
-    if (!track) {
-      return svgResponse(
-        renderCard({
-          title: 'No Recent Tracks',
-          artist: `@${user}`,
-          album: 'Play a song to update this card',
-          isNowPlaying: false,
-          statusText: 'Idle',
-          artDataUri: null,
-          themeName: theme,
-        }),
-        'public, max-age=0, s-maxage=30'
-      );
+    // Build Recently Played (prepend live playing-now track if present)
+    const combinedRecent = [];
+    if (nowPlayingItem?.track_metadata) {
+      combinedRecent.push({
+        title: nowPlayingItem.track_metadata.track_name || 'Unknown Track',
+        artist: nowPlayingItem.track_metadata.artist_name || 'Unknown Artist',
+        isNowPlaying: true,
+        timeAgo: 'Now',
+      });
     }
 
-    const title = track.name || 'Unknown Track';
-    const artist = track.artist?.['#text'] || 'Unknown Artist';
-    const album = track.album?.['#text'] || '';
-    const isNowPlaying = track['@attr']?.nowplaying === 'true';
-    const statusText = isNowPlaying
-      ? 'Now Playing'
-      : `Last Played • ${formatTimeAgo(track.date?.uts)}`;
+    for (const item of rawListens) {
+      if (combinedRecent.length >= 5) break;
+      const title = item.track_metadata?.track_name || 'Unknown Track';
+      const artist = item.track_metadata?.artist_name || 'Unknown Artist';
+      // Avoid duplicate entry if playing-now matches the latest completed listen
+      if (
+        combinedRecent.length === 1 &&
+        combinedRecent[0].isNowPlaying &&
+        combinedRecent[0].title.toLowerCase() === title.toLowerCase() &&
+        combinedRecent[0].artist.toLowerCase() === artist.toLowerCase()
+      ) {
+        continue;
+      }
+      combinedRecent.push({
+        title,
+        artist,
+        isNowPlaying: false,
+        timeAgo: formatTimeAgo(item.listened_at),
+      });
+    }
 
-    const artDataUri = await resolveArtworkDataUri(track, artist, title);
+    // Build Top Tracks & Top Artists (use ListenBrainz stats, or fallback to recent listens)
+    const officialRecordings = recordingsRes?.payload?.recordings || [];
+    const officialArtists = artistsRes?.payload?.artists || [];
+    const fallback = computeFallbackStats(rawListens);
+
+    const usingFallback = !officialRecordings.length && !officialArtists.length && rawListens.length > 0;
+
+    const rawTopTracks = officialRecordings.length
+      ? officialRecordings.slice(0, 4).map((r) => ({
+          title: r.track_name || 'Unknown Track',
+          artist: r.artist_name || 'Unknown Artist',
+          playcount: r.listen_count || 0,
+        }))
+      : fallback.topTracks;
+
+    const rawTopArtists = officialArtists.length
+      ? officialArtists.slice(0, 5).map((a) => ({
+          name: a.artist_name || 'Unknown Artist',
+          playcount: a.listen_count || 0,
+        }))
+      : fallback.topArtists;
+
+    // Fetch all album & artist artwork in parallel with per-request deduplication
+    const artCache = new Map();
+    const [recentTracks, topTracks, topArtists] = await Promise.all([
+      Promise.all(
+        combinedRecent.map(async (tr) => ({
+          ...tr,
+          art: await fetchItunesArtwork(`${tr.artist} ${tr.title}`, artCache),
+        }))
+      ),
+      Promise.all(
+        rawTopTracks.map(async (tr) => ({
+          ...tr,
+          art: await fetchItunesArtwork(`${tr.artist} ${tr.title}`, artCache),
+        }))
+      ),
+      Promise.all(
+        rawTopArtists.map(async (ar) => ({
+          ...ar,
+          art: await fetchItunesArtwork(ar.name, artCache),
+        }))
+      ),
+    ]);
+
+    const backdropArt = recentTracks[0]?.art || topTracks[0]?.art || null;
 
     const svg = renderCard({
-      title,
-      artist,
-      album,
-      isNowPlaying,
-      statusText,
-      artDataUri,
+      user,
+      periodLabel: usingFallback ? 'Recent Mix' : rangeConfig.label,
+      recentTracks,
+      topTracks,
+      topArtists,
+      backdropArt,
       themeName: theme,
     });
 
-    // Edge-cached for 15s to prevent hitting Last.fm rate limits while staying fresh
     return svgResponse(
       svg,
-      'public, max-age=0, s-maxage=15, stale-while-revalidate=30'
+      'public, max-age=0, s-maxage=60, stale-while-revalidate=120'
     );
   } catch (err) {
     return svgResponse(
       renderCard({
-        title: 'Unable to Load Track',
-        artist: err.message || 'Last.fm temporarily unavailable',
-        album: 'Try refreshing in a moment',
-        isNowPlaying: false,
-        statusText: 'Offline',
-        artDataUri: null,
+        user,
+        periodLabel: 'Offline',
+        recentTracks: [
+          {
+            title: 'Unable to load ListenBrainz data',
+            artist: err.message || 'Please try again shortly',
+            isNowPlaying: false,
+            timeAgo: '—',
+            art: null,
+          },
+        ],
+        topTracks: [],
+        topArtists: [],
+        backdropArt: null,
         themeName: theme,
       }),
       'no-cache, max-age=0'
